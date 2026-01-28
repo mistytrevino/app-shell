@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useAuth } from "../hooks";
 import { supabase } from "../services/supabase";
+import { resetOnboarding } from "./OnboardingScreen";
 import Constants from "expo-constants";
 
 // Placeholder URLs - to be replaced with actual URLs
@@ -312,6 +313,17 @@ export default function ProfileScreen() {
             label="Version"
             value={appVersion}
             showChevron={false}
+          />
+        </SectionCard>
+
+        {/* Debug Section - Remove in production */}
+        <SectionCard title="Debug">
+          <SettingsRow
+            label="Reset Onboarding"
+            onPress={async () => {
+              await resetOnboarding();
+              Alert.alert("Done", "Onboarding reset. Sign out and back in to see it.");
+            }}
           />
         </SectionCard>
 

@@ -160,7 +160,7 @@ export default function LoginScreen() {
             />
           </View>
 
-          <View className="mb-6">
+          <View className="mb-2">
             <Input
               label="Password"
               placeholder="Enter your password"
@@ -172,6 +172,16 @@ export default function LoginScreen() {
               editable={!isAnyLoading}
             />
           </View>
+
+          <TouchableOpacity
+            onPress={() => navigation.navigate("ForgotPassword")}
+            disabled={isAnyLoading}
+            className="mb-6"
+          >
+            <Text className="text-blue-500 text-sm text-right">
+              Forgot Password?
+            </Text>
+          </TouchableOpacity>
 
           <Button
             title="Sign In"
