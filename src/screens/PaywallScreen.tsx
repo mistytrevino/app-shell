@@ -4,18 +4,16 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Linking,
   ActivityIndicator,
 } from "react-native";
-import { useSubscription } from "../hooks";
+import { useSubscription, useToast } from "../hooks";
 import { PRICING, type SubscriptionPlan } from "../services/subscription";
-
-const PRIVACY_POLICY_URL = "https://example.com/privacy";
-const TERMS_OF_SERVICE_URL = "https://example.com/terms";
+import { URLS, APP_CONFIG, PAYWALL_FEATURES } from "../config";
 
 export default function PaywallScreen() {
   const { startTrial, restore } = useSubscription();
+  const { showError, showSuccess, showToast } = useToast();
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>("annual");
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -27,11 +25,11 @@ export default function PaywallScreen() {
     try {
       const result = await startTrial(selectedPlan);
       if (!result.success) {
-        Alert.alert("Error", result.error || "Failed to start trial");
+        showError(result.error || "Failed to start trial");
       }
     } catch (error) {
       console.error("[PaywallScreen] Start trial error:", error);
-      Alert.alert("Error", "Something went wrong. Please try again.");
+      showError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -45,16 +43,16 @@ export default function PaywallScreen() {
       const result = await restore();
       if (result.success) {
         if (result.restored) {
-          Alert.alert("Success", "Your purchases have been restored!");
+          showSuccess("Your purchases have been restored!");
         } else {
-          Alert.alert("No Purchases Found", "We couldn't find any previous purchases to restore.");
+          showToast("No previous purchases found.", "info");
         }
       } else {
-        Alert.alert("Error", result.error || "Failed to restore purchases");
+        showError(result.error || "Failed to restore purchases");
       }
     } catch (error) {
       console.error("[PaywallScreen] Restore error:", error);
-      Alert.alert("Error", "Something went wrong. Please try again.");
+      showError("Something went wrong. Please try again.");
     } finally {
       setRestoring(false);
     }
@@ -64,7 +62,7 @@ export default function PaywallScreen() {
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert("Error", "Unable to open link");
+      showError("Unable to open link");
     }
   };
 
@@ -77,7 +75,7 @@ export default function PaywallScreen() {
             <Text className="text-4xl">🗺️</Text>
           </View>
           <Text className="text-3xl font-bold text-gray-900 text-center mb-2">
-            Unlock CartoVida
+            Unlock {APP_CONFIG.name}
           </Text>
           <Text className="text-base text-gray-600 text-center leading-6">
             Get unlimited access to all features and start mapping your life's journey today.
@@ -86,11 +84,9 @@ export default function PaywallScreen() {
 
         {/* Features List */}
         <View className="mb-8">
-          <FeatureItem text="Unlimited maps and locations" />
-          <FeatureItem text="Cloud sync across all devices" />
-          <FeatureItem text="Advanced customization options" />
-          <FeatureItem text="Priority customer support" />
-          <FeatureItem text="No ads, ever" />
+          {PAYWALL_FEATURES.map((feature, index) => (
+            <FeatureItem key={index} text={feature} />
+          ))}
         </View>
 
         {/* Subscription Options */}
@@ -157,11 +153,11 @@ export default function PaywallScreen() {
 
         {/* Legal Links */}
         <View className="flex-row justify-center items-center mb-4">
-          <TouchableOpacity onPress={() => handleOpenURL(TERMS_OF_SERVICE_URL)}>
+          <TouchableOpacity onPress={() => handleOpenURL(URLS.termsOfService)}>
             <Text className="text-gray-400 text-sm">Terms of Service</Text>
           </TouchableOpacity>
           <Text className="text-gray-300 mx-2">|</Text>
-          <TouchableOpacity onPress={() => handleOpenURL(PRIVACY_POLICY_URL)}>
+          <TouchableOpacity onPress={() => handleOpenURL(URLS.privacyPolicy)}>
             <Text className="text-gray-400 text-sm">Privacy Policy</Text>
           </TouchableOpacity>
         </View>

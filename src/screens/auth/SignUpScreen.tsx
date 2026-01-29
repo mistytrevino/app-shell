@@ -6,12 +6,11 @@ import {
   Platform,
   ScrollView,
   TouchableOpacity,
-  Alert,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Button, Input } from "../../components";
-import { useAuth } from "../../hooks";
+import { useAuth, useToast } from "../../hooks";
 import type { AuthStackParamList } from "../../navigation/AuthNavigator";
 
 type SignUpScreenNavigationProp = NativeStackNavigationProp<
@@ -22,6 +21,7 @@ type SignUpScreenNavigationProp = NativeStackNavigationProp<
 export default function SignUpScreen() {
   const navigation = useNavigation<SignUpScreenNavigationProp>();
   const { signUpWithEmail } = useAuth();
+  const { showError, showSuccess } = useToast();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -77,21 +77,24 @@ export default function SignUpScreen() {
     if (!validateForm()) return;
 
     setLoading(true);
-    const result = await signUpWithEmail(
-      email.trim(),
-      password,
-      fullName.trim()
-    );
-    setLoading(false);
-
-    if (result.success) {
-      Alert.alert(
-        "Account Created",
-        "Please check your email to verify your account, then sign in.",
-        [{ text: "OK", onPress: () => navigation.goBack() }]
+    try {
+      const result = await signUpWithEmail(
+        email.trim(),
+        password,
+        fullName.trim()
       );
-    } else if (result.error) {
-      Alert.alert("Sign Up Failed", result.error);
+
+      if (result.success) {
+        showSuccess("Account created! Check your email to verify.");
+        navigation.goBack();
+      } else if (result.error) {
+        showError(result.error);
+      }
+    } catch (error) {
+      console.error("[SignUpScreen] Sign up error:", error);
+      showError("An unexpected error occurred. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 

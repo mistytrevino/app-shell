@@ -56,6 +56,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [buildAppUser]);
 
+  // Refresh just the profile data (for use after profile updates)
+  const refreshProfile = useCallback(async () => {
+    if (state.user?.id) {
+      const profile = await fetchUserProfile(state.user.id);
+      setState((prev) => ({
+        ...prev,
+        user: prev.user
+          ? {
+              ...prev.user,
+              profile,
+            }
+          : null,
+      }));
+    }
+  }, [state.user?.id]);
+
   useEffect(() => {
     // Helper to build user with timeout
     const buildAppUserWithTimeout = async (
@@ -198,6 +214,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     signInWithGoogle,
     signOut,
     refreshUser,
+    refreshProfile,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

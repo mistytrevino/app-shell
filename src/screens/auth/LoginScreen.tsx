@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -6,12 +6,12 @@ import {
   Platform,
   ScrollView,
   TouchableOpacity,
-  Alert,
+  ActivityIndicator,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Button, Input, SocialAuthButton } from "../../components";
-import { useAuth } from "../../hooks";
+import { useAuth, useToast, useBiometrics } from "../../hooks";
 import type { AuthStackParamList } from "../../navigation/AuthNavigator";
 
 type LoginScreenNavigationProp = NativeStackNavigationProp<
@@ -22,6 +22,8 @@ type LoginScreenNavigationProp = NativeStackNavigationProp<
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
   const { signInWithEmail, signInWithApple, signInWithGoogle } = useAuth();
+  const { showError } = useToast();
+  const { status: biometricStatus, loginWithBiometrics } = useBiometrics();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,6 +32,29 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [appleLoading, setAppleLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [biometricLoading, setBiometricLoading] = useState(false);
+
+  // Attempt biometric login on mount if enabled
+  useEffect(() => {
+    if (biometricStatus.isEnabled && !biometricLoading) {
+      handleBiometricLogin();
+    }
+  }, [biometricStatus.isEnabled]);
+
+  const handleBiometricLogin = async () => {
+    if (biometricLoading) return;
+    setBiometricLoading(true);
+    try {
+      const result = await loginWithBiometrics();
+      if (!result.success && result.error && result.error !== "cancelled") {
+        showError(result.error);
+      }
+    } catch (error) {
+      console.error("[LoginScreen] Biometric login error:", error);
+    } finally {
+      setBiometricLoading(false);
+    }
+  };
 
   const validateForm = (): boolean => {
     let isValid = true;
@@ -59,11 +84,11 @@ export default function LoginScreen() {
     try {
       const result = await signInWithEmail(email.trim(), password);
       if (!result.success && result.error) {
-        Alert.alert("Sign In Failed", result.error);
+        showError(result.error);
       }
     } catch (error) {
       console.error("[LoginScreen] Sign in error:", error);
-      Alert.alert("Sign In Failed", "An unexpected error occurred. Please try again.");
+      showError("An unexpected error occurred. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -74,11 +99,11 @@ export default function LoginScreen() {
     try {
       const result = await signInWithApple();
       if (!result.success && result.error && result.error !== "Sign in cancelled") {
-        Alert.alert("Apple Sign In Failed", result.error);
+        showError(result.error);
       }
     } catch (error) {
       console.error("[LoginScreen] Apple sign in error:", error);
-      Alert.alert("Apple Sign In Failed", "An unexpected error occurred. Please try again.");
+      showError("An unexpected error occurred. Please try again.");
     } finally {
       setAppleLoading(false);
     }
@@ -89,17 +114,17 @@ export default function LoginScreen() {
     try {
       const result = await signInWithGoogle();
       if (!result.success && result.error && result.error !== "Sign in cancelled") {
-        Alert.alert("Google Sign In Failed", result.error);
+        showError(result.error);
       }
     } catch (error) {
       console.error("[LoginScreen] Google sign in error:", error);
-      Alert.alert("Google Sign In Failed", "An unexpected error occurred. Please try again.");
+      showError("An unexpected error occurred. Please try again.");
     } finally {
       setGoogleLoading(false);
     }
   };
 
-  const isAnyLoading = loading || appleLoading || googleLoading;
+  const isAnyLoading = loading || appleLoading || googleLoading || biometricLoading;
 
   return (
     <KeyboardAvoidingView
@@ -190,6 +215,31 @@ export default function LoginScreen() {
             disabled={isAnyLoading}
             className="mb-4"
           />
+
+          {/* Biometric Login Button */}
+          {biometricStatus.isEnabled && (
+            <TouchableOpacity
+              onPress={handleBiometricLogin}
+              disabled={isAnyLoading}
+              className={`flex-row items-center justify-center py-3 mb-4 ${
+                isAnyLoading ? "opacity-50" : ""
+              }`}
+              activeOpacity={0.7}
+            >
+              {biometricLoading ? (
+                <ActivityIndicator size="small" color="#3b82f6" />
+              ) : (
+                <>
+                  <Text className="text-2xl mr-2">
+                    {biometricStatus.biometricType === "facial" ? "👤" : "👆"}
+                  </Text>
+                  <Text className="text-blue-500 font-medium">
+                    Sign in with {biometricStatus.biometricName}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
 
           <View className="flex-row justify-center mt-4">
             <Text className="text-gray-600">Don't have an account? </Text>

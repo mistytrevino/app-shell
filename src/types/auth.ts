@@ -27,6 +27,7 @@ export interface AuthContextValue extends AuthState {
   signInWithGoogle: () => Promise<AuthResult>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 /**

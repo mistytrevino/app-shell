@@ -5,21 +5,24 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
-  Alert,
   Linking,
   Share,
+  Image,
 } from "react-native";
-import { useAuth } from "../hooks";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useAuth, useToast, useNotifications, useBiometrics } from "../hooks";
 import { supabase } from "../services/supabase";
 import { resetOnboarding } from "./OnboardingScreen";
+import { requestReview, resetRatingPrompt } from "../services/rating";
+import { URLS, APP_CONFIG } from "../config";
 import Constants from "expo-constants";
+import type { ProfileStackParamList } from "../navigation/ProfileStackNavigator";
 
-// Placeholder URLs - to be replaced with actual URLs
-const PRIVACY_POLICY_URL = "https://example.com/privacy";
-const TERMS_OF_SERVICE_URL = "https://example.com/terms";
-const HELP_FAQ_URL = "https://example.com/help";
-const SUPPORT_EMAIL = "support@cartovida.com";
-const APP_STORE_URL = "https://apps.apple.com/app/idXXXXXXXXXX";
+type ProfileScreenNavigationProp = NativeStackNavigationProp<
+  ProfileStackParamList,
+  "ProfileMain"
+>;
 
 interface SectionCardProps {
   title: string;
@@ -78,27 +81,43 @@ interface ToggleRowProps {
   label: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
+  disabled?: boolean;
 }
 
-function ToggleRow({ label, value, onValueChange }: ToggleRowProps) {
+function ToggleRow({ label, value, onValueChange, disabled }: ToggleRowProps) {
   return (
-    <View className="flex-row items-center justify-between py-3 px-4 border-b border-gray-100">
+    <View className={`flex-row items-center justify-between py-3 px-4 border-b border-gray-100 ${disabled ? "opacity-50" : ""}`}>
       <Text className="text-base text-gray-900">{label}</Text>
       <Switch
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: "#d1d5db", true: "#3b82f6" }}
         thumbColor="#ffffff"
+        disabled={disabled}
       />
     </View>
   );
 }
 
 export default function ProfileScreen() {
-  const { user, signOut } = useAuth();
+  const navigation = useNavigation<ProfileScreenNavigationProp>();
+  const { user } = useAuth();
+  const { showError, showToast, showSuccess } = useToast();
+  const {
+    isEnabled: notificationsEnabled,
+    isLoading: notificationsLoading,
+    toggleNotifications,
+    sendTestNotification,
+  } = useNotifications();
 
-  // Placeholder states for toggles
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const {
+    status: biometricStatus,
+    isLoading: biometricLoading,
+    enableBiometrics,
+    disableBiometrics,
+  } = useBiometrics();
+
+  // Placeholder state for dark mode toggle
   const [darkModeEnabled, setDarkModeEnabled] = useState(false);
 
   // Get app version from expo-constants
@@ -112,13 +131,21 @@ export default function ProfileScreen() {
       })
     : null;
 
-  // Get user initial for avatar
+  // Get user display name and avatar
+  const displayName = user?.profile?.full_name || user?.email || "";
+  const avatarUrl = user?.profile?.avatar_url;
   const userInitial =
     user?.profile?.full_name?.charAt(0).toUpperCase() ||
     user?.email?.charAt(0).toUpperCase() ||
     "?";
 
   const [signingOut, setSigningOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // ============================================
+  // Handlers
+  // ============================================
 
   const handleSignOut = async () => {
     if (signingOut) return;
@@ -127,76 +154,15 @@ export default function ProfileScreen() {
       await supabase.auth.signOut();
     } catch (error) {
       console.error("[ProfileScreen] Sign out error:", error);
-      Alert.alert(
-        "Sign Out Failed",
-        "There was an error signing out. Please try again."
-      );
+      showError("There was an error signing out. Please try again.");
       setSigningOut(false);
     }
   };
 
-  const handleManageSubscription = () => {
-    // Placeholder - will open subscription management
-    Alert.alert(
-      "Manage Subscription",
-      "Subscription management coming soon."
-    );
-  };
-
-  const handleRestorePurchases = () => {
-    // Placeholder - will call restore purchases API
-    Alert.alert(
-      "Restore Purchases",
-      "Checking for previous purchases...",
-      [{ text: "OK" }]
-    );
-  };
-
-  const handleOpenURL = async (url: string, errorMessage: string) => {
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        Alert.alert("Error", errorMessage);
-      }
-    } catch {
-      Alert.alert("Error", errorMessage);
-    }
-  };
-
-  const handleContactSupport = () => {
-    handleOpenURL(
-      `mailto:${SUPPORT_EMAIL}`,
-      "Unable to open email client"
-    );
-  };
-
-  const handleRateApp = () => {
-    handleOpenURL(APP_STORE_URL, "Unable to open App Store");
-  };
-
-  const handleShareApp = async () => {
-    try {
-      await Share.share({
-        message: "Check out CartoVida! Download it here: " + APP_STORE_URL,
-      });
-    } catch {
-      // User cancelled or error occurred
-    }
-  };
-
-  const [deleting, setDeleting] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-
   const handleDeleteAccount = async () => {
     if (!showDeleteConfirm) {
       setShowDeleteConfirm(true);
-      Alert.alert(
-        "Delete Account",
-        "Tap Delete Account again to confirm permanent deletion.",
-        [{ text: "OK" }]
-      );
+      showToast("Tap again to confirm permanent deletion.", "warning");
       return;
     }
 
@@ -209,12 +175,62 @@ export default function ProfileScreen() {
       await supabase.auth.signOut();
     } catch (error) {
       console.error("[ProfileScreen] Delete account error:", error);
-      Alert.alert(
-        "Delete Failed",
-        "There was an error deleting your account. Please try again."
-      );
+      showError("There was an error deleting your account. Please try again.");
       setDeleting(false);
       setShowDeleteConfirm(false);
+    }
+  };
+
+  const handleManageSubscription = () => {
+    navigation.navigate("Subscription");
+  };
+
+  const handleOpenURL = async (url: string, errorMessage: string) => {
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        showError(errorMessage);
+      }
+    } catch {
+      showError(errorMessage);
+    }
+  };
+
+  const handleContactSupport = () => {
+    handleOpenURL(
+      `mailto:${URLS.supportEmail}`,
+      "Unable to open email client"
+    );
+  };
+
+  const handleSendFeedback = () => {
+    const subject = encodeURIComponent(`${APP_CONFIG.name} Feedback`);
+    const body = encodeURIComponent(
+      `\n\n---\nApp Version: ${appVersion}\nDevice: ${Constants.deviceName || "Unknown"}`
+    );
+    handleOpenURL(
+      `mailto:${URLS.supportEmail}?subject=${subject}&body=${body}`,
+      "Unable to open email client"
+    );
+  };
+
+  const handleRateApp = async () => {
+    // Try native review dialog first, fall back to App Store URL
+    const success = await requestReview();
+    if (!success) {
+      handleOpenURL(URLS.appStoreUrl, "Unable to open App Store");
+    }
+  };
+
+  const handleShareApp = async () => {
+    try {
+      await Share.share({
+        message: `Check out ${APP_CONFIG.name}! Download it here: ${URLS.appStoreUrl}`,
+      });
+    } catch {
+      // User cancelled or error occurred
     }
   };
 
@@ -223,13 +239,29 @@ export default function ProfileScreen() {
       {/* Profile Header */}
       <View className="bg-white px-6 pt-12 pb-6 mb-4">
         <View className="flex-row items-center">
-          <View className="w-16 h-16 rounded-full bg-blue-500 items-center justify-center mr-4">
-            <Text className="text-2xl font-bold text-white">{userInitial}</Text>
-          </View>
+          {/* Avatar */}
+          {avatarUrl ? (
+            <Image
+              source={{ uri: avatarUrl }}
+              className="w-16 h-16 rounded-full mr-4"
+              style={{ backgroundColor: "#e5e7eb" }}
+            />
+          ) : (
+            <View className="w-16 h-16 rounded-full bg-blue-500 items-center justify-center mr-4">
+              <Text className="text-2xl font-bold text-white">{userInitial}</Text>
+            </View>
+          )}
+
+          {/* Name & Info */}
           <View className="flex-1">
-            <Text className="text-base text-gray-900">{user?.email}</Text>
+            <Text className="text-lg font-semibold text-gray-900">
+              {displayName}
+            </Text>
+            {user?.profile?.full_name && (
+              <Text className="text-sm text-gray-500">{user.email}</Text>
+            )}
             {memberSince && (
-              <Text className="text-sm text-gray-500 mt-1">
+              <Text className="text-sm text-gray-400 mt-0.5">
                 Member since {memberSince}
               </Text>
             )}
@@ -238,64 +270,15 @@ export default function ProfileScreen() {
       </View>
 
       <View className="px-4">
-        {/* Subscription & Payments */}
-        <SectionCard title="Subscription & Payments">
+        {/* 1. ACCOUNT */}
+        <SectionCard title="Account">
           <SettingsRow
-            label="Current Plan"
-            value="Free Trial"
-            onPress={handleManageSubscription}
-          />
-          <SettingsRow
-            label="Manage Subscription"
-            onPress={handleManageSubscription}
+            label="Edit Profile"
+            onPress={() => navigation.navigate("EditProfile")}
           />
           <SettingsRow
-            label="Restore Purchases"
-            onPress={handleRestorePurchases}
-          />
-        </SectionCard>
-
-        {/* Settings */}
-        <SectionCard title="Settings">
-          <ToggleRow
-            label="Notifications"
-            value={notificationsEnabled}
-            onValueChange={setNotificationsEnabled}
-          />
-          <ToggleRow
-            label="Dark Mode"
-            value={darkModeEnabled}
-            onValueChange={setDarkModeEnabled}
-          />
-        </SectionCard>
-
-        {/* Support */}
-        <SectionCard title="Support">
-          <SettingsRow
-            label="Help / FAQ"
-            onPress={() =>
-              handleOpenURL(HELP_FAQ_URL, "Unable to open help page")
-            }
-          />
-          <SettingsRow label="Contact Support" onPress={handleContactSupport} />
-        </SectionCard>
-
-        {/* Legal */}
-        <SectionCard title="Legal">
-          <SettingsRow
-            label="Privacy Policy"
-            onPress={() =>
-              handleOpenURL(PRIVACY_POLICY_URL, "Unable to open privacy policy")
-            }
-          />
-          <SettingsRow
-            label="Terms of Service"
-            onPress={() =>
-              handleOpenURL(
-                TERMS_OF_SERVICE_URL,
-                "Unable to open terms of service"
-              )
-            }
+            label="Change Password"
+            onPress={() => navigation.navigate("ChangePassword")}
           />
           <SettingsRow
             label={showDeleteConfirm ? "Tap to Confirm Delete" : "Delete Account"}
@@ -305,10 +288,99 @@ export default function ProfileScreen() {
           />
         </SectionCard>
 
-        {/* App Info */}
+        {/* 2. SUBSCRIPTION */}
+        <SectionCard title="Subscription">
+          <SettingsRow
+            label="Manage Subscription"
+            value="Free Trial"
+            onPress={handleManageSubscription}
+          />
+        </SectionCard>
+
+        {/* 3. SECURITY - Only show if device supports biometrics */}
+        {biometricStatus.isAvailable && (
+          <SectionCard title="Security">
+            <ToggleRow
+              label={biometricStatus.biometricName}
+              value={biometricStatus.isEnabled}
+              onValueChange={async (enabled) => {
+                if (enabled) {
+                  const success = await enableBiometrics();
+                  if (success) {
+                    showSuccess(`${biometricStatus.biometricName} enabled!`);
+                  } else {
+                    showError(`Could not enable ${biometricStatus.biometricName}`);
+                  }
+                } else {
+                  await disableBiometrics();
+                  showToast(`${biometricStatus.biometricName} disabled`, "info");
+                }
+              }}
+              disabled={biometricLoading}
+            />
+          </SectionCard>
+        )}
+
+        {/* 4. PREFERENCES */}
+        <SectionCard title="Preferences">
+          <ToggleRow
+            label="Notifications"
+            value={notificationsEnabled}
+            onValueChange={async (enabled) => {
+              const success = await toggleNotifications(enabled);
+              if (enabled && !success) {
+                showError("Could not enable notifications. Please check your device settings.");
+              } else if (enabled && success) {
+                showSuccess("Notifications enabled!");
+              }
+            }}
+            disabled={notificationsLoading}
+          />
+          <ToggleRow
+            label="Dark Mode"
+            value={darkModeEnabled}
+            onValueChange={setDarkModeEnabled}
+          />
+        </SectionCard>
+
+        {/* 5. SUPPORT */}
+        <SectionCard title="Support">
+          <SettingsRow
+            label="Help / FAQ"
+            onPress={() => handleOpenURL(URLS.helpFaq, "Unable to open help page")}
+          />
+          <SettingsRow
+            label="Contact Support"
+            onPress={handleContactSupport}
+          />
+          <SettingsRow
+            label="Send Feedback"
+            onPress={handleSendFeedback}
+          />
+        </SectionCard>
+
+        {/* 6. LEGAL */}
+        <SectionCard title="Legal">
+          <SettingsRow
+            label="Privacy Policy"
+            onPress={() => handleOpenURL(URLS.privacyPolicy, "Unable to open privacy policy")}
+          />
+          <SettingsRow
+            label="Terms of Service"
+            onPress={() => handleOpenURL(URLS.termsOfService, "Unable to open terms of service")}
+          />
+        </SectionCard>
+
+        {/* 7. APP */}
         <SectionCard title="App">
-          <SettingsRow label="Rate the App" onPress={handleRateApp} />
-          <SettingsRow label="Share with Friends" onPress={handleShareApp} />
+          <SettingsRow
+            label="Rate the App"
+            onPress={handleRateApp}
+          />
+          <SettingsRow
+            label="Share with Friends"
+            onPress={handleShareApp}
+          />
           <SettingsRow
             label="Version"
             value={appVersion}
@@ -317,17 +389,37 @@ export default function ProfileScreen() {
         </SectionCard>
 
         {/* Debug Section - Remove in production */}
-        <SectionCard title="Debug">
-          <SettingsRow
-            label="Reset Onboarding"
-            onPress={async () => {
-              await resetOnboarding();
-              Alert.alert("Done", "Onboarding reset. Sign out and back in to see it.");
-            }}
-          />
-        </SectionCard>
+        {__DEV__ && (
+          <SectionCard title="Debug">
+            <SettingsRow
+              label="Reset Onboarding"
+              onPress={async () => {
+                await resetOnboarding();
+                showToast("Onboarding reset. Sign out and back in to see it.", "success");
+              }}
+            />
+            <SettingsRow
+              label="Send Test Notification"
+              onPress={async () => {
+                if (!notificationsEnabled) {
+                  showError("Enable notifications first");
+                  return;
+                }
+                await sendTestNotification();
+                showToast("Test notification sent!", "success");
+              }}
+            />
+            <SettingsRow
+              label="Reset Rating Prompt"
+              onPress={async () => {
+                await resetRatingPrompt();
+                showToast("Rating prompt reset. Restart app to test.", "success");
+              }}
+            />
+          </SectionCard>
+        )}
 
-        {/* Sign Out Button */}
+        {/* 8. SIGN OUT */}
         <TouchableOpacity
           className={`bg-white rounded-lg py-4 mb-8 ${signingOut ? "opacity-50" : ""}`}
           onPress={handleSignOut}

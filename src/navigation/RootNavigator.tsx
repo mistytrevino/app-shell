@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { View, ActivityIndicator } from "react-native";
 import { useAuth, useSubscription } from "../hooks";
+import { LoadingSpinner } from "../components";
 import AuthNavigator from "./AuthNavigator";
 import BottomTabNavigator from "./BottomTabNavigator";
 import { PaywallScreen, OnboardingScreen, isOnboardingComplete } from "../screens";
+
 
 export default function RootNavigator() {
   const { status: authStatus } = useAuth();
@@ -26,11 +27,7 @@ export default function RootNavigator() {
 
   // Show loading while checking auth
   if (authStatus === "loading") {
-    return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator size="large" color="#3b82f6" />
-      </View>
-    );
+    return <LoadingSpinner fullScreen />;
   }
 
   // Show auth screens if not authenticated
@@ -40,11 +37,7 @@ export default function RootNavigator() {
 
   // Show loading while checking onboarding and subscription
   if (onboardingLoading || subscriptionLoading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator size="large" color="#3b82f6" />
-      </View>
-    );
+    return <LoadingSpinner fullScreen />;
   }
 
   // Show onboarding if not complete (and not subscribed)

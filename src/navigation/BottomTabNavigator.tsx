@@ -1,5 +1,8 @@
+import { View } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { HomeScreen, ExploreScreen, ProfileScreen } from "../screens";
+import { HomeScreen, ExploreScreen } from "../screens";
+import ProfileStackNavigator from "./ProfileStackNavigator";
+import { RateAppDialog } from "../components";
 
 export type RootTabParamList = {
   Home: undefined;
@@ -11,7 +14,8 @@ const Tab = createBottomTabNavigator<RootTabParamList>();
 
 export default function BottomTabNavigator() {
   return (
-    <Tab.Navigator
+    <View style={{ flex: 1 }}>
+      <Tab.Navigator
       screenOptions={{
         tabBarActiveTintColor: "#3b82f6",
         tabBarInactiveTintColor: "#9ca3af",
@@ -43,11 +47,16 @@ export default function BottomTabNavigator() {
       />
       <Tab.Screen
         name="Profile"
-        component={ProfileScreen}
+        component={ProfileStackNavigator}
         options={{
           tabBarLabel: "Profile",
+          headerShown: false,
         }}
       />
     </Tab.Navigator>
+
+    {/* Rate App Dialog - shows after 7 days of use */}
+    <RateAppDialog delay={5000} />
+    </View>
   );
 }

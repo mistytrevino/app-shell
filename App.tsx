@@ -1,14 +1,20 @@
 import "./global.css";
+import { View } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { Linking } from "react-native";
-import { AuthProvider, SubscriptionProvider } from "./src/context";
+import { AuthProvider, SubscriptionProvider, ToastProvider } from "./src/context";
 import { RootNavigator } from "./src/navigation";
+import { OfflineBanner } from "./src/components";
 import { configureGoogleSignIn } from "./src/services/auth";
+import { recordFirstLaunch } from "./src/services/rating";
 
 // Configure Google Sign-In on app startup
 configureGoogleSignIn();
+
+// Record first launch date for rating prompt
+recordFirstLaunch();
 
 // Deep linking configuration
 const linking = {
@@ -49,10 +55,15 @@ export default function App() {
   return (
     <AuthProvider>
       <SubscriptionProvider>
-        <NavigationContainer linking={linking}>
-          <StatusBar style="auto" />
-          <RootNavigator />
-        </NavigationContainer>
+        <ToastProvider>
+          <View style={{ flex: 1 }}>
+            <NavigationContainer linking={linking}>
+              <StatusBar style="auto" />
+              <RootNavigator />
+            </NavigationContainer>
+            <OfflineBanner />
+          </View>
+        </ToastProvider>
       </SubscriptionProvider>
     </AuthProvider>
   );
